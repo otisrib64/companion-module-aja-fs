@@ -1,64 +1,37 @@
-# AJA FS Series
+## AJA FS2, FS4 and FS-HDR
 
-Control AJA FS2, FS4, and FS-HDR frame synchronizers and converters from Companion.
+Controls AJA FS frame synchronizers and converters through the same HTTP interface as their web page.
 
-The module auto-detects which device you're connected to and adjusts available actions, variables, and presets accordingly.
+### Configuration
 
-## Configuration
+- **Target IP** and **HTTP Port** (normally 80)
+- **Model**: _Detect_ asks the device. Select the model to see its actions while the device is offline. The same command
+  code has different meanings on each model, so the module refuses to work with a device that is not the selected model.
 
-- **Device IP**: The IP address of your FS device
-- **Port**: HTTP port (default: 80)
-- **Poll Interval**: How often to poll for parameter changes in milliseconds (default: 3000)
+The connection is only green while the device answers. While it is offline, nothing is sent and the variables are empty.
 
-## Supported Devices
+### Actions
 
-- **FS2**: 2-channel frame sync/converter with YUV ProcAmp and RGB Color Corrector
-- **FS4**: 4-channel frame sync/converter with HDR/WCG processing
-- **FS-HDR**: 4-channel HDR/WCG real-time converter with Colorfront Engine
+- **All models**: recall and save preset, genlock source, video input, output format, freeze, loss of input, test pattern,
+  background fill, matte, up/down convert, ProcAmp, RGB color corrector and video legalizer.
+- **FS4 and FS-HDR**: HDR transform, dynamic range, HDR and Film color, LUTs, audio output and audio embed map.
+- **Set Parameter (advanced)**: writes any parameter, without checks. Wrong values can take the output off air.
 
-## Actions
+Good to know:
 
-### All Devices
+- Every command is confirmed with the value the device reports back. Failures go to the connection log.
+- ProcAmp and color corrector settings are stored per video input: they change the input that is selected at that moment.
+- _Output Format_ only accepts formats of the current frame rate mode (59.94, 50 or 60).
+- On the FS4 and FS-HDR, channel actions need HD/SD Four Channel mode.
+- Items marked _unverified_ come from newer firmware and were not checked against a device description.
 
-- **Recall Preset** / **Save Preset** (1-40)
-- **Set Genlock Source**
-- **Freeze Output** (per channel)
-- **Set Loss of Input Action** (per channel)
-- **Set Parameter** (from categorized list or custom ID)
+### Feedbacks
 
-### FS4 / FS-HDR
+Device connected, signal detected (channel or SDI input), video input selected, output frozen, test pattern on and genlock
+source selected. They also follow changes made on the front panel and on the web page.
 
-- **Set HDR Transform Mode** (Colorfront Live/Film/TV, BBC HLG, NBCU, User LUT)
-- **Set Colorfront Engine Mode** (Default/Adjust)
-- **Set Dynamic Range & Gamut** (IN and OUT)
-- **Set TV Conversion** (SDR/HLG/PQ conversions)
-- **SDR Preview** toggle
-- **Reset HDR Color**
-- **Test Pattern Generator** with pattern type selection
-- **Set Background Fill**
+### Variables
 
-## Variables
-
-- `$(aja-fs:device_type)` — Detected device (FS2, FS4, FS-HDR)
-- `$(aja-fs:system_name)` — Device name
-- `$(aja-fs:sdi1_format)` through `$(aja-fs:sdi8_format)` — SDI input formats
-- `$(aja-fs:vid1_detected_format)` through `$(aja-fs:vid4_detected_format)` — Per-channel input
-- `$(aja-fs:vid1_output_format)` through `$(aja-fs:vid4_output_format)` — Per-channel output
-- `$(aja-fs:vid1_hdr_transform)` through `$(aja-fs:vid4_hdr_transform)` — HDR mode (FS4/FS-HDR)
-- `$(aja-fs:ref_format)` / `$(aja-fs:genlock_source)` — Reference info
-
-## Presets
-
-Pre-built buttons organized by category:
-
-- **Status**: Connection status with device name
-- **Presets**: Recall and Save for presets 1-10
-- **SDI Inputs**: Format display with signal detection feedback
-- **Video Status**: Input/Output format display per channel
-- **Freeze**: Toggle freeze per channel with feedback
-- **Test Pattern**: Toggle test pattern per channel
-- **Reference**: Genlock source buttons and status display
-- **HDR Transform**: Quick-select transform mode buttons (FS4/FS-HDR)
-- **Dynamic Range**: IN/OUT dynamic range shortcuts (FS4/FS-HDR)
-- **HDR Color**: Reset and SDR Preview buttons (FS4/FS-HDR)
-- **HDR Status**: Per-channel HDR mode display (FS4/FS-HDR)
+Device name, model, software version, reference, genlock source, frame rate mode, and for each channel the input, detected
+format, output format, freeze and test pattern. The FS4 and FS-HDR also have the SDI input formats, operating mode and HDR
+settings.

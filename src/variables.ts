@@ -1,76 +1,95 @@
-import type { ModuleInstance } from './main.js'
-import type { DeviceType } from './params.js'
+import type { CompanionVariableDefinition, CompanionVariableValues } from '@companion-module/base'
+import { FRAME_RATE_PARAM, MODE_PARAM, videoInputParam } from './commands.js'
+import { CATALOGS } from './controls.js'
+import { channelCount, type Model } from './models.js'
+import type { TrackedParam } from './session.js'
+import { DYNAMIC_RANGES_IN, DYNAMIC_RANGES_OUT, type EnumTable, HDR_TRANSFORMS } from './tables.js'
 
-export function UpdateVariableDefinitions(instance: ModuleInstance): void {
-	const channels = instance.deviceType === 'FS2' ? 2 : 4
-	const sdiCount = instance.deviceType === 'FS2' ? 2 : 8
-
-	const defs = [
-		{ variableId: 'device_type', name: 'Device Type' },
-		{ variableId: 'system_name', name: 'System Name' },
-		{ variableId: 'product_id', name: 'Product ID' },
-		{ variableId: 'software_version', name: 'Software Version' },
-		{ variableId: 'ref_format', name: 'Reference Format' },
-		{ variableId: 'genlock_source', name: 'Genlock Source' },
-	]
-
-	// Per-SDI input format
-	for (let i = 1; i <= sdiCount; i++) {
-		defs.push({ variableId: `sdi${i}_format`, name: `SDI ${i} Input Format` })
-	}
-
-	// Per-channel variables
-	for (let ch = 1; ch <= channels; ch++) {
-		defs.push(
-			{ variableId: `vid${ch}_input`, name: `Vid ${ch} Input` },
-			{ variableId: `vid${ch}_output_format`, name: `Vid ${ch} Output Format` },
-			{ variableId: `vid${ch}_detected_format`, name: `Vid ${ch} Detected Format` },
-			{ variableId: `vid${ch}_freeze`, name: `Vid ${ch} Freeze` },
-		)
-
-		// HDR-specific (FS4/FS-HDR)
-		if (instance.deviceType !== 'FS2') {
-			defs.push(
-				{ variableId: `vid${ch}_hdr_transform`, name: `Vid ${ch} HDR Transform` },
-				{ variableId: `vid${ch}_dyn_range_in`, name: `Vid ${ch} Dyn Range IN` },
-				{ variableId: `vid${ch}_dyn_range_out`, name: `Vid ${ch} Dyn Range OUT` },
-				{ variableId: `vid${ch}_colorfront_mode`, name: `Vid ${ch} Colorfront Mode` },
-			)
-		}
-	}
-
-	instance.setVariableDefinitions(defs)
+export interface StatusVariable {
+	variableId: string
+	name: string
+	param: string
+	/** Missing for free text parameters */
+	labels?: EnumTable
 }
 
-/** Map device parameter IDs to variable IDs */
-export function buildParamToVariableMap(device: DeviceType): Record<string, string> {
-	const map: Record<string, string> = {
-		eParamID_SystemName: 'system_name',
-		eParamID_ProductID: 'product_id',
-		eParamID_SoftwareVersion: 'software_version',
-		eParamID_DetectedReferenceFormat: 'ref_format',
-		eParamID_GenlockSource: 'genlock_source',
-	}
+const DEVICE_VARIABLES: readonly CompanionVariableDefinition[] = [
+	{ variableId: 'device_type', name: 'Device Type' },
+	{ variableId: 'product_id', name: 'Product ID' },
+]
 
-	const sdiCount = device === 'FS2' ? 2 : 8
-	for (let i = 1; i <= sdiCount; i++) {
-		map[`eParamID_SDI${i}DetectedInputFormat`] = `sdi${i}_format`
-	}
+function channelVariables(model: Model, ch: number): StatusVariable[] {
+	const { controls, formats, hasHdr } = CATALOGS[model]
+	const videoInput = controls.find((control) => control.id === 'videoInput')
+	const status = (suffix: string, name: string, param: string, labels: EnumTable): StatusVariable => ({
+		variableId: `vid${ch}_${suffix}`,
+		name: `Vid ${ch} ${name}`,
+		param,
+		labels,
+	})
 
-	const channels = device === 'FS2' ? 2 : 4
-	for (let ch = 1; ch <= channels; ch++) {
-		map[`eParamID_Vid${ch}VideoInput`] = `vid${ch}_input`
-		map[`eParamID_Vid${ch}ActualOutputFormat`] = `vid${ch}_output_format`
-		map[`eParamID_Vid${ch}DetectedInputFormat`] = `vid${ch}_detected_format`
-		map[`eParamID_Vid${ch}FreezeOutput`] = `vid${ch}_freeze`
+	const common = [
+		status('input', 'Input', videoInputParam(ch), videoInput?.kind === 'enum' ? videoInput.choices : {}),
+		status('detected_format', 'Detected Format', `eParamID_Vid${ch}DetectedInputFormat`, formats),
+		status('output_format', 'Output Format', `eParamID_Vid${ch}ActualOutputFormat`, formats),
+		status('freeze', 'Freeze', `eParamID_Vid${ch}FreezeOutput`, { 0: 'Off', 1: 'On' }),
+		status('test_pattern', 'Test Pattern', `eParamID_Vid${ch}VideoOutputMode`, { 0: 'Off', 4: 'On' }),
+	]
+	if (!hasHdr) return common
+	return [
+		...common,
+		status('hdr_transform', 'HDR Transform', `eParamID_Vid${ch}ColorHDRTransform`, HDR_TRANSFORMS),
+		status('dyn_range_in', 'Dynamic Range IN', `eParamID_Vid${ch}DynamicRangeAndGamut`, DYNAMIC_RANGES_IN),
+		status('dyn_range_out', 'Dynamic Range OUT', `eParamID_Vid${ch}DynamicRangeAndGamutOut`, DYNAMIC_RANGES_OUT),
+	]
+}
 
-		if (device !== 'FS2') {
-			map[`eParamID_Vid${ch}ColorHDRTransform`] = `vid${ch}_hdr_transform`
-			map[`eParamID_Vid${ch}DynamicRangeAndGamut`] = `vid${ch}_dyn_range_in`
-			map[`eParamID_Vid${ch}DynamicRangeAndGamutOut`] = `vid${ch}_dyn_range_out`
-			map[`eParamID_Vid${ch}ColorfrontMode`] = `vid${ch}_colorfront_mode`
-		}
-	}
+const range = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1)
 
-	return map
+/** The single list of what the module follows on the device: variables and feedbacks are based on it */
+export function statusVariables(model: Model): StatusVariable[] {
+	const { formats, frameRates, genlockSources, hasHdr, sdiInputCount } = CATALOGS[model]
+	return [
+		{ variableId: 'system_name', name: 'System Name', param: 'eParamID_SystemName' },
+		{ variableId: 'software_version', name: 'Software Version', param: 'eParamID_SoftwareVersion' },
+		{ variableId: 'ref_format', name: 'Reference Format', param: 'eParamID_DetectedReferenceFormat', labels: formats },
+		{ variableId: 'genlock_source', name: 'Genlock Source', param: 'eParamID_GenlockSource', labels: genlockSources },
+		{ variableId: 'frame_rate_mode', name: 'Frame Rate Mode', param: FRAME_RATE_PARAM, labels: frameRates },
+		...(hasHdr
+			? [
+					{
+						variableId: 'operating_mode',
+						name: 'Operating Mode',
+						param: MODE_PARAM,
+						labels: { 1: 'HD/SD Four Channel', 2: '4K/UHD' },
+					},
+				]
+			: []),
+		...range(sdiInputCount).map((sdi) => ({
+			variableId: `sdi${sdi}_format`,
+			name: `SDI ${sdi} Input Format`,
+			param: `eParamID_SDI${sdi}DetectedInputFormat`,
+			labels: formats,
+		})),
+		...range(channelCount(model)).flatMap((ch) => channelVariables(model, ch)),
+	]
+}
+
+export function trackedParams(model: Model): TrackedParam[] {
+	return statusVariables(model).map(({ param, labels }) => ({ id: param, isText: labels === undefined }))
+}
+
+export function variableDefinitions(model: Model | undefined): CompanionVariableDefinition[] {
+	const status = model ? statusVariables(model).map(({ variableId, name }) => ({ variableId, name })) : []
+	return [...DEVICE_VARIABLES, ...status]
+}
+
+/** Unknown parameters become undefined, so stale values never stay on the buttons */
+export function variableValues(model: Model, state: ReadonlyMap<string, string>): CompanionVariableValues {
+	return Object.fromEntries(
+		statusVariables(model).map(({ variableId, param, labels }) => {
+			const raw = state.get(param)
+			return [variableId, raw === undefined ? undefined : (labels?.[Number(raw)] ?? raw)]
+		}),
+	)
 }
